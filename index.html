@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jogo do Pac-Man</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #111;
+      color: #fff;
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    h1 {
+      margin-bottom: 10px;
+      color: #ffff00;
+      letter-spacing: 2px;
+    }
+
+    .hud {
+      display: flex;
+      gap: 30px;
+      font-size: 1.2rem;
+      margin-bottom: 15px;
+      font-weight: bold;
+    }
+
+    canvas {
+      border: 4px solid #1919a6;
+      border-radius: 4px;
+      box-shadow: 0 0 15px rgba(25, 25, 166, 0.8);
+      background-color: #000;
+    }
+
+    .instructions {
+      margin-top: 15px;
+      font-size: 0.9rem;
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>PAC-MAN</h1>
+  
+  <div class="hud">
+    <div>PONTOS: <span id="score">0</span></div>
+    <div>VIDAS: <span id="lives">3</span></div>
+  </div>
+
+  <canvas id="gameCanvas" width="380" height="420"></canvas>
+
+  <div class="instructions">
+    Use as **Setas do Teclado** ou as teclas **W, A, S, D** para mover.
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+
+    const tileSize = 20;
+    const rows = 21;
+    const cols = 19;
+
+    let score = 0;
+    let lives = 3;
+    let gameOver = false;
+
+    // Mapa do labirinto
+    // 1: Parede | 0: Ponto (Comida) | 2: Espaço Vazio
+    const map = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+      [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+      [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,0,1,0,1,1,1,1,1,0,1,0,1,1,0,1],
+      [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+      [1,1,1,1,0,1,1,1,2,1,2,1,1,1,0,1,1,1,1],
+      [2,2,2,1,0,1,2,2,2,2,2,2,2,1,0,1,2,2,2],
+      [1,1,1,1,0,1,2,1,1,2,1,1,2,1,0,1,1,1,1],
+      [2,2,2,2,0,2,2,1,2,2,2,1,2,2,0,2,2,2,2],
+      [1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1],
+      [2,2,2,1,0,1,2,2,2,2,2,2,2,1,0,1,2,2,2],
+      [1,1,1,1,0,1,2,1,1,1,1,1,2,1,0,1,1,1,1],
+      [1,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,1],
+      [1,0,1,1,0,1,1,1,0,1,0,1,1,1,0,1,1,0,1],
+      [1,0,0,1,0,0,0,0,0,2,0,0,0,0,0,1,0,0,1],
+      [1,1,0,1,0,1,0,1,1,1,1,1,0,1,0,1,0,1,1],
+      [1,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,0,1],
+      [1,0,1,1,1,1,1,1,0,1,0,1,1,1,1,1,1,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+
+    // Pac-Man
+    const pacman = {
+      x: 9,
+      y: 16,
+      dirX: 0,
+      dirY: 0,
+      nextDirX: 0,
+      nextDirY: 0,
+      angle: 0
+    };
+
+    // Fantasmas
+    const ghosts = [
+      { x: 9, y: 9, color: 'red', dirX: 1, dirY: 0 },
+      { x: 9, y: 10, color: 'pink', dirX: -1, dirY: 0 },
+      { x: 8, y: 10, color: 'cyan', dirX: 0, dirY: -1 },
+      { x: 10, y: 10, color: 'orange', dirX: 0, dirY: 1 }
+    ];
+
+    // Controles do Jogador
+    window.addEventListener('keydown', (e) => {
+      switch (e.key) {
+        case 'ArrowUp': case 'w': case 'W':
+          pacman.nextDirX = 0; pacman.nextDirY = -1; break;
+        case 'ArrowDown': case 's': case 'S':
+          pacman.nextDirX = 0; pacman.nextDirY = 1; break;
+        case 'ArrowLeft': case 'a': case 'A':
+          pacman.nextDirX = -1; pacman.nextDirY = 0; break;
+        case 'ArrowRight': case 'd': case 'D':
+          pacman.nextDirX = 1; pacman.nextDirY = 0; break;
+      }
+    });
+
+    function isWall(x, y) {
+      if (x < 0 || x >= cols || y < 0 || y >= rows) return false;
+      return map[y][x] === 1;
+    }
+
+    function update() {
+      if (gameOver) return;
+
+      // Atualiza direção do Pac-Man se o caminho estiver livre
+      if (!isWall(pacman.x + pacman.nextDirX, pacman.y + pacman.nextDirY)) {
+        pacman.dirX = pacman.nextDirX;
+        pacman.dirY = pacman.nextDirY;
+      }
+
+      // Move Pac-Man
+      if (!isWall(pacman.x + pacman.dirX, pacman.y + pacman.dirY)) {
+        pacman.x += pacman.dirX;
+        pacman.y += pacman.dirY;
+
+        // Teleporte nas bordas laterais
+        if (pacman.x < 0) pacman.x = cols - 1;
+        if (pacman.x >= cols) pacman.x = 0;
+      }
+
+      // Come o ponto
+      if (map[pacman.y][pacman.x] === 0) {
+        map[pacman.y][pacman.x] = 2;
+        score += 10;
+        scoreEl.innerText = score;
+      }
+
+      // Movimento dos Fantasmas
+      ghosts.forEach(ghost => {
+        let nextX = ghost.x + ghost.dirX;
+        let nextY = ghost.y + ghost.dirY;
+
+        // Se bater na parede ou aleatoriamente, muda de direção
+        if (isWall(nextX, nextY) || Math.random() < 0.2) {
+          const possibleDirs = [
+            { x: 1, y: 0 }, { x: -1, y: 0 },
+            { x: 0, y: 1 }, { x: 0, y: -1 }
+          ].filter(d => !isWall(ghost.x + d.x, ghost.y + d.y));
+
+          if (possibleDirs.length > 0) {
+            const randomDir = possibleDirs[Math.floor(Math.random() * possibleDirs.length)];
+            ghost.dirX = randomDir.x;
+            ghost.dirY = randomDir.y;
+          }
+        }
+
+        ghost.x += ghost.dirX;
+        ghost.y += ghost.dirY;
+
+        // Colisão entre Pac-Man e Fantasma
+        if (ghost.x === pacman.x && ghost.y === pacman.y) {
+          lives--;
+          livesEl.innerText = lives;
+          
+          if (lives === 0) {
+            gameOver = true;
+            alert("Fim de Jogo! Pontuação final: " + score);
+          } else {
+            // Reseta posição inicial
+            pacman.x = 9;
+            pacman.y = 16;
+            pacman.dirX = 0;
+            pacman.dirY = 0;
+            pacman.nextDirX = 0;
+            pacman.nextDirY = 0;
+          }
+        }
+      });
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Desenha o Labirinto
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (map[r][c] === 1) {
+            ctx.fillStyle = '#1919a6';
+            ctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
+          } else if (map[r][c] === 0) {
+            ctx.fillStyle = '#ffb8ae';
+            ctx.beginPath();
+            ctx.arc(
+              c * tileSize + tileSize / 2,
+              r * tileSize + tileSize / 2,
+              3, 0, Math.PI * 2
+            );
+            ctx.fill();
+          }
+        }
+      }
+
+      // Desenha o Pac-Man
+      ctx.fillStyle = '#ffff00';
+      ctx.beginPath();
+      ctx.arc(
+        pacman.x * tileSize + tileSize / 2,
+        pacman.y * tileSize + tileSize / 2,
+        tileSize / 2 - 2,
+        0.2 * Math.PI,
+        1.8 * Math.PI
+      );
+      ctx.lineTo(pacman.x * tileSize + tileSize / 2, pacman.y * tileSize + tileSize / 2);
+      ctx.fill();
+
+      // Desenha os Fantasmas
+      ghosts.forEach(ghost => {
+        ctx.fillStyle = ghost.color;
+        ctx.beginPath();
+        ctx.arc(
+          ghost.x * tileSize + tileSize / 2,
+          ghost.y * tileSize + tileSize / 2,
+          tileSize / 2 - 2,
+          0, Math.PI * 2
+        );
+        ctx.fill();
+      });
+    }
+
+    // Loop do Jogo (Roda a cada 200ms para criar a movimentação em grade)
+    setInterval(() => {
+      update();
+      draw();
+    }, 200);
+  </script>
+</body>
+</html>
